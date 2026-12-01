@@ -1,207 +1,88 @@
-# vgi-treasury
+<p align="center">
+  <a href="https://query.farm">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://query.farm/media-kit/logo/wordmark-dark.svg">
+      <img src="https://query.farm/media-kit/logo/wordmark-light.svg" alt="Query.Farm" width="300">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">vgi-treasury</h1>
+
+<p align="center">
+  <a href="https://github.com/Query-farm/vgi-treasury/actions/workflows/ci.yml"><img src="https://github.com/Query-farm/vgi-treasury/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Query-farm/vgi-treasury/releases/latest"><img src="https://img.shields.io/github/v/release/Query-farm/vgi-treasury?sort=semver&color=45632F" alt="Latest release"></a>
+  <a href="https://query.farm/products/orchard/connectors/treasury/"><img src="https://img.shields.io/badge/docs-Orchard-D9A441" alt="Documentation on Orchard"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-0BSD-blue" alt="License: 0BSD"></a>
+  <a href="https://query.farm/vgi/"><img src="https://query.farm/media-kit/shields/vgi-worker.svg" alt="vgi worker: query.farm" height="20"></a>
+</p>
+
+<p align="center"><b>vgi-treasury</b> · a <a href="https://query.farm/vgi/">VGI</a> worker by <a href="https://query.farm">Query.Farm</a></p>
 
 Query public US Treasury Fiscal Data from DuckDB through a Python VGI worker.
 Exact decimal amounts, source units and complete original records are retained.
 
-## Install and query
+<p align="center">
+  <a href="https://query.farm/products/orchard/connectors/treasury/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://query.farm/media-kit/products/orchard/orchard-banner-dark.png">
+      <img src="https://query.farm/media-kit/products/orchard/orchard-banner-light.png" alt="Documentation and hosting on Orchard: every function and table with runnable examples; run it yourself or let Query.Farm host it" width="640">
+    </picture>
+  </a>
+</p>
 
-Requires Python 3.14 or newer. Install a wheel from GitHub Releases, or run
-`make build` in the locked source checkout.
+## Quick start
 
 ```sql
 SET allow_extension_repositories = 'allowed';
+
 CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm
     WITH PREFIX 'https://duckdb-extensions.query.farm';
+
 INSTALL vgi FROM query_farm;
 LOAD vgi FROM query_farm;
-ATTACH 'treasury' (TYPE vgi, LOCATION '/absolute/path/to/.venv/bin/vgi-treasury-worker');
 
-SELECT record_date, tot_pub_debt_out_amt, amount_units
-FROM treasury.main.debt_to_penny(start_date := '2024-01-01', end_date := '2024-01-31')
-ORDER BY record_date;
+ATTACH 'treasury' AS treasury (
+  TYPE vgi,
+  LOCATION 'uvx --from git+https://github.com/Query-farm/vgi-treasury@v0.2.0 vgi-treasury-worker'
+);
 
+-- Look up the Fiscal Data endpoint behind debt_to_penny in the worker's
+-- curated dataset catalog (no network request)
+SELECT dataset, endpoint
+FROM treasury.main.datasets()
+WHERE dataset = 'debt_to_penny';
+
+-- Discover fiscal datasets
 SELECT dataset, endpoint, amount_units
-FROM treasury.main.datasets() ORDER BY dataset;
-```
+FROM treasury.main.datasets()
+ORDER BY dataset;
 
-The official Fiscal Data API is public and requires no upstream API key. HTTP
-worker authentication is configured separately, as described below.
-
-vgi-treasury 0.2.0 speaks VGI protocol 3.4, so it needs Haybarn 2.0.1 or newer (Haybarn 2.0.0 loads a 3.3 `vgi` extension that cannot attach it).
-
-## Functions
-
-All functions are in `treasury.main`. SQL NULL arguments are rejected.
-
-| Function | Source and purpose |
-| --- | --- |
-| `datasets(query := '')` | Local catalog of six typed datasets; optional case-insensitive substring search |
-| `fields(endpoint)` | Live field labels, source types and format descriptors |
-| `records(endpoint, ...)` | Original JSON rows from any valid relative Fiscal Data v1/v2 endpoint |
-| `debt_to_penny(...)` | Total public debt, debt held by the public and intragovernmental holdings |
-| `operating_cash_balance(...)` | Daily Treasury Statement operating cash accounts |
-| `deposits_withdrawals(...)` | Daily deposits and withdrawals by source classification |
-| `public_debt_transactions(...)` | Daily public debt issues, redemptions and net changes |
-| `monthly_statement(...)` | Monthly Treasury Statement Table 1 rows and hierarchy |
-| `average_interest_rates(...)` | Interest rates by debt security description |
-
-`datasets()` is a curated catalog, not an exhaustive upstream endpoint listing.
-Use `fields()` and `records()` for other documented Fiscal Data endpoints.
-
-Typed data functions and `records()` accept these named arguments:
-
-| Argument | Default | Meaning |
-| --- | --- | --- |
-| `start_date`, `end_date` | `''` | Inclusive `record_date` bounds in YYYY-MM-DD format |
-| `filters_json` | `'[]'` | Array of field/op/value objects; operators eq, lt, lte, gt, gte, in |
-| `sort_fields` | `'record_date,src_line_nbr'` | Comma-separated fields; `-` prefix selects descending order |
-| `page_size` | `1000` | Fixed source page size, 1–1000 |
-| `max_rows` | `0` | Explicit output cap up to 10 million; zero streams all matches |
-| `start_page` | `1` | One-based starting page using the chosen page size |
-
-```sql
-SELECT record_date, transaction_type, transaction_catg, transaction_today_amt
-FROM treasury.main.deposits_withdrawals(
-    start_date := '2024-01-01', end_date := '2024-01-31',
-    filters_json := '[{"field":"transaction_type","op":"eq","value":"Deposits"}]')
-ORDER BY record_date, src_line_nbr;
-
+-- Inspect endpoint fields
 SELECT field_name, source_type, source_format
-FROM treasury.main.fields('v1/accounting/mts/mts_table_9') ORDER BY field_name;
-
-SELECT record_date, record_json
-FROM treasury.main.records('v1/accounting/mts/mts_table_9',
-    start_date := '2024-01-01', end_date := '2024-01-31', max_rows := 10)
-ORDER BY record_date;
+FROM treasury.main.fields('v2/accounting/od/debt_to_penny')
+ORDER BY field_name;
 ```
 
-Filter values are strings or integers; `in` takes an array. Delimiter characters,
-duplicate JSON keys and unsupported operators fail before requesting data. Generic
-endpoints may require a different `sort_fields` value. Include keys that uniquely
-order records. Function arguments are pushed upstream; SQL WHERE clauses are local.
+## Documentation
 
-Functions combine in one query. This reconciles each day's change in total public
-debt (exact dollars) with the Daily Treasury Statement's issues minus redemptions
-(USD millions, scaled to dollars); the gap stays within a few million dollars:
+- **[Orchard: vgi-treasury](https://query.farm/products/orchard/connectors/treasury/)**: every function and table, with examples you can run, and setup for each way to run the worker (release binary, signed Docker image, or your own server).
+- [Catalog reference](https://query.farm/products/orchard/connectors/treasury/#catalog): the full list of functions and tables with their arguments and columns.
+- [Executed notebooks](notebooks/README.md): worked analyses using the published worker.
+- [What is VGI?](https://query.farm/vgi/): the protocol that connects workers like this one to DuckDB.
 
-```sql
-WITH debt AS (
-    SELECT record_date,
-           tot_pub_debt_out_amt - lag(tot_pub_debt_out_amt) OVER (ORDER BY record_date) AS debt_change_usd
-    FROM treasury.main.debt_to_penny(start_date := '2024-01-02', end_date := '2024-01-12')),
-flows AS (
-    SELECT record_date,
-           sum(CASE transaction_type WHEN 'Issues' THEN transaction_today_amt
-                                     ELSE -transaction_today_amt END) * 1000000 AS net_issuance_usd
-    FROM treasury.main.public_debt_transactions(start_date := '2024-01-03', end_date := '2024-01-12')
-    GROUP BY record_date)
-SELECT f.record_date, f.net_issuance_usd, d.debt_change_usd,
-       d.debt_change_usd - f.net_issuance_usd AS gap_usd
-FROM flows AS f JOIN debt AS d USING (record_date)
-ORDER BY f.record_date;
-```
+<p align="center">
+  <a href="https://query.farm/vgi/"><img src="https://query.farm/media-kit/products/vgi/vgi-logo.png" alt="VGI: Vector Gateway Interface" width="160"></a>
+</p>
 
-## Values, units and completeness
-
-- Currency uses DECIMAL(38,2), whole-million DTS amounts use DECIMAL(38,0), and
-  interest rates use DECIMAL(38,6). Conversion never rounds excess precision or
-  passes through floating point. Rates remain percentages, not fractions.
-- Debt-to-the-penny amounts are USD. Daily Treasury Statement amounts are USD
-  millions. `amount_units` records the scale; values are not multiplied or rescaled.
-- Monthly statement API fields are preserved as raw **API currency units**. The
-  Treasury website describes display values in millions, while API responses can
-  contain unscaled currency amounts. Inspect `fields()` and `source_json` when
-  reconciling API output with published reports; the worker does not infer a conversion.
-- Source `"null"` and JSON null become SQL NULL. Every typed row also has
-  `source_json`, retaining exact original strings and every field. Generic rows use
-  `record_json`. Missing declared fields, invalid values and schema drift fail.
-- `record_date` is a source record/report date. Monthly statement classifications,
-  hierarchy and source period fields are retained; do not treat every row as an
-  independent monthly observation or sum headers and subtotals together. Cash
-  balance account definitions have changed over time; nullable closing-balance
-  fields are preserved without inferring replacements from other accounts.
-- Each API page becomes one Arrow batch. Page size remains fixed even when the
-  output cap ends partway through a page. Counts, page numbers, repeated pages and
-  source total changes are checked. Inconsistent or partial pages fail visibly.
-- An explicit `max_rows` cap intentionally returns a prefix. SQL LIMIT alone is
-  not an upstream cap. Separate requests are not an atomic snapshot; equal-count
-  concurrent revisions cannot always be detected. Use historical date windows,
-  deterministic sorting and bounded queries for reproducible extracts.
-
-## HTTP authentication and deployment
+## Development
 
 ```sh
-export VGI_BEARER_TOKENS="$(openssl rand -hex 32)=analyst"
-vgi-treasury-worker --http --host 127.0.0.1 --port 8000
+make check   # everything CI runs: lint, unit tests, SQL tests, metadata lint
 ```
 
-Store persistent tokens in your secret manager. Tokens contain 32–4096 characters;
-multiple principals use `token1=principal1,token2=principal2`. Empty or malformed
-configuration fails startup without exposing its contents. Omitting the variable
-leaves HTTP unauthenticated for local development. Each principal can access the
-whole catalog, and `/health` remains public. Terminate TLS at your service ingress.
+## License
 
-```sql
-INSTALL httpfs FROM core;
-LOAD httpfs;
-ATTACH 'treasury' (TYPE vgi, LOCATION 'https://your-worker.example',
-                   bearer_token 'your-worker-bearer-token');
-```
+0BSD, see [LICENSE](LICENSE). Written by [Query.Farm](https://query.farm).
 
-Bearer tokens never go to Treasury. Continuation state contains only counters and
-page digests. Worker stdout is reserved for Arrow RPC. A nonroot Docker image is
-defined in `Dockerfile`; build with `docker build -t vgi-treasury .` and supply
-secrets through your deployment platform. HTTP uses port 8000; `docker run -i
-vgi-treasury stdio` selects stdio.
-
-## Operations
-
-| Environment variable | Default |
-| --- | --- |
-| `TREASURY_TIMEOUT_SECONDS` | 30 (0.1–120) |
-| `TREASURY_MAX_ATTEMPTS` | 4 (1–6) |
-| `TREASURY_RETRY_BUDGET_SECONDS` | 120 (1–600) |
-| `TREASURY_MIN_INTERVAL_SECONDS` | 0.5 |
-| `TREASURY_MAX_RESPONSE_BYTES` | 16777216 (1 KiB–64 MiB) |
-| `TREASURY_API_BASE_URL` | `https://api.fiscaldata.treasury.gov/services/api/fiscal_service` |
-| `TREASURY_ALLOW_INSECURE_HTTP` | unset; `1` permits loopback fixture HTTP only |
-
-Network failures, 429 and 5xx responses use bounded backoff with jitter.
-`Retry-After` is honored; a wait exceeding the retry budget fails without retrying
-early. Redirects are refused. Request spacing is process-local; coordinate quotas
-across replicas. The read budget is checked between chunks; blocking socket work
-can extend wall time by its timeout. Responses have a byte limit, and there is no
-persistent cache. API base URLs are trusted operator settings. Standard Python
-TLS verification is enabled; configure `SSL_CERT_FILE` with your approved CA
-bundle when your environment needs a custom trust store. Environment files are
-not loaded automatically.
-
-## Verification and releases
-
-```sh
-make check          # Static checks, pytest, three SQL transports, metadata, stock DuckDB
-make smoke-live     # Official public Fiscal Data API checks
-make package        # Wheel and source distribution
-uvx twine check dist/*
-python3 ci/verify-artifacts.py --python 3.14
-make lint-ai        # Optional external-agent metadata evaluation
-```
-
-Metadata assurance uses local fixtures and retains strict `fail_on = "info"`
-without waivers. Stock DuckDB checks include missing/wrong bearer rejection and
-multi-page authenticated HTTP queries. Wheel and source installs are checked
-outside the source checkout. See [VERIFICATION.md](VERIFICATION.md) for measured
-results and limitations. CI gates releases, signs artifacts with Sigstore, and
-attests wheel provenance. Upstream data licensing remains separate from this
-worker's 0BSD software license.
-
-Sources: [Fiscal Data API documentation](https://fiscaldata.treasury.gov/api-documentation/),
-[Debt to the Penny](https://fiscaldata.treasury.gov/datasets/debt-to-the-penny/),
-[Daily Treasury Statement](https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/),
-[Monthly Treasury Statement](https://fiscaldata.treasury.gov/datasets/monthly-treasury-statement/).
-
-## Executable notebook
-
-[Debt components and report changes](notebooks/README.md) reconciles exact USD amounts, explains adjacent-report changes, and includes a recorded public response plus explicit live validation.
-
-The [notebook index](notebooks/README.md) also covers daily cash-flow boundaries and monthly hierarchy/rate interpretation with recorded public data, release launchers and separate parameter experiments.
+Copyright 2026 Query Farm LLC - https://query.farm
