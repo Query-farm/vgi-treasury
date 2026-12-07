@@ -86,3 +86,17 @@ make check   # everything CI runs: lint, unit tests, SQL tests, metadata lint
 0BSD, see [LICENSE](LICENSE). Written by [Query.Farm](https://query.farm).
 
 Copyright 2026 Query Farm LLC - https://query.farm
+
+### Discover endpoints and field names
+
+```sql
+SELECT dataset, endpoint FROM treasury.main.datasets() ORDER BY dataset;
+SELECT field_name, label, source_type FROM treasury.main.fields('v2/accounting/od/debt_to_penny') ORDER BY field_name;
+```
+
+`datasets()` lists this worker's curated typed endpoints. Find additional routes
+in the [Fiscal Data directory](https://fiscaldata.treasury.gov/datasets/), then
+pass their relative endpoint to `fields()` and `records()`. Use `field_name`, not
+the display label, in `filters_json` and `sort_fields`; these are specific to the
+selected endpoint. The default sort fields must exist there; choose alternatives
+with a stable tie-breaker when they do not.

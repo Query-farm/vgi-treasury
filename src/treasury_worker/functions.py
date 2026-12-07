@@ -140,7 +140,9 @@ class PageArgs(BaseArgs):
             "filters_json",
             default="[]",
             doc=(
-                "Array of field/op/value objects; operators eq, lt, lte, gt, gte and in. Values are "
+                "Array of field/op/value objects; discover field names in "
+                "treasury.main.fields(endpoint).field_name for the selected dataset endpoint. "
+                "Operators eq, lt, lte, gt, gte and in. Values are "
                 "strings/integers; in takes an array."
             ),
         ),
@@ -151,7 +153,8 @@ class PageArgs(BaseArgs):
             "sort_fields",
             default="record_date,src_line_nbr",
             doc=(
-                "Comma-separated source sort fields; prefix '-' for descending. Include a unique "
+                "Comma-separated names from treasury.main.fields(endpoint).field_name; prefix '-' for"
+                " descending. Include a unique "
                 "tie-breaker for stable pagination."
             ),
         ),
@@ -192,7 +195,9 @@ class EndpointArgs(BaseArgs):
             0,
             pattern=ENDPOINT_PATTERN,
             doc=(
-                "Relative Fiscal Data endpoint, e.g. v2/accounting/od/debt_to_penny. Absolute URLs "
+                "Relative Fiscal Data endpoint, e.g. v2/accounting/od/debt_to_penny. Browse "
+                "treasury.main.datasets().endpoint for curated routes; the full directory is "
+                "https://fiscaldata.treasury.gov/datasets/. Absolute URLs "
                 "and traversal are forbidden."
             ),
         ),
@@ -206,7 +211,13 @@ class RecordsArgs(PageArgs):
     endpoint: Annotated[
         str,
         Arg(
-            0, pattern=ENDPOINT_PATTERN, doc="Relative public Fiscal Data endpoint; use fields() to inspect its schema."
+            0,
+            pattern=ENDPOINT_PATTERN,
+            doc=(
+                "Relative public Fiscal Data endpoint from treasury.main.datasets().endpoint "
+                "(curated), or https://fiscaldata.treasury.gov/datasets/ (full directory). Use "
+                "fields(endpoint) to inspect its schema."
+            ),
         ),
     ]
 
